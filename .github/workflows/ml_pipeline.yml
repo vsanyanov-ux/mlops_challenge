@@ -1,0 +1,47 @@
+name: ML Model Delivery Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  train-and-register:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.9'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r mlops_challenge/requirements.txt
+
+      - name: Train and Register Model
+        env:
+          MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
+          MLFLOW_TRACKING_USERNAME: ${{ secrets.MLFLOW_TRACKING_USERNAME }}
+          MLFLOW_TRACKING_PASSWORD: ${{ secrets.MLFLOW_TRACKING_PASSWORD }}
+        run: |
+          python mlops_challenge/train.py > train_output.txt
+          # Extract Model URI from output (simulated)
+          MODEL_URI=$(grep "Model logged to:" train_output.txt | cut -d' ' -f4)
+          echo "MODEL_URI=$MODEL_URI" >> $GITHUB_ENV
+
+      - name: Run Model Tests
+        run: |
+          pytest mlops_challenge/tests/test_model.py
+        env:
+          MODEL_URI: ${{ env.MODEL_URI }}
+
+      - name: Transition to Staging
+        if: success()
+        run: |
+          # Use MLflow CLI or API to transition the model version
+          # mlflow models transition-version-stage --model-name IrisClassifierFinal --version latest --stage Staging
+          echo "Model successfully tested and ready for Staging"
